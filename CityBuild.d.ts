@@ -80,7 +80,7 @@ export declare class CityBuild extends DataObject implements ICityBuild {
   private _city;
   private _cleared;
   private _cost;
-  private _locked;
+  private _lockedFor;
   private _progress;
   private _queue;
   private _queueDropped;
@@ -175,7 +175,7 @@ export declare class CityBuild extends DataObject implements ICityBuild {
    *  not asked: that is `available()`.
    */
   heldFor(Item: Buildable): (string | null)[];
-  /** Whether the city's production is locked (`setLocked`). */
+  /** Whether the city's production is locked (`setLocked`), for the player whose city it is. */
   locked(): boolean;
   progress(): BuildProgress;
   /** The queued items, priced for the city as it is now, for a client to show their cost and turns. */
@@ -202,7 +202,8 @@ export declare class CityBuild extends DataObject implements ICityBuild {
   /**
    * Locks the city's production (civ-clone/web-renderer#1815): once it finishes an item it can build again (a unit),
    *  it starts the same again without asking (`check`). Locking takes the city off Auto. The lock is cleared when the
-   *  item can no longer be built, by the time it's finished or before (`unavailable`), and when the city changes hands.
+   *  item can no longer be built, by the time it's finished or before (`unavailable`), and once the city is no longer
+   *  the player's who locked it.
    */
   setLocked(locked: boolean): void;
   /** Records why the city is building nothing, for a reason the build itself doesn't know, such as a new city. */

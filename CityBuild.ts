@@ -20,6 +20,7 @@ import BuildingComplete from './Rules/BulidingComplete';
 import BuildingHeld from './Rules/BuildingHeld';
 import City from '@civ-clone/core-city/City';
 import Hold from './Rules/Hold';
+import Player from '@civ-clone/core-player/Player';
 import { IConstructor } from '@civ-clone/core-registry/Registry';
 import ProductionChanged from './Rules/ProductionChanged';
 import Yield from '@civ-clone/core-yield/Yield';
@@ -129,9 +130,11 @@ export class CityBuild extends DataObject implements ICityBuild {
   private _city: City;
   private _cleared: ICityBuildCleared | null = null;
   private _cost: BuildProgress = new BuildProgress(Infinity);
-  // Whether the city builds what it finished again, without asking, while it can (civ-clone/web-renderer#1815): `check`
-  //  acts on it. Its player's standing order for the city, so Auto and the lock don't mix: setting one clears the other.
-  private _locked: boolean = false;
+  // The player for whom the city builds what it finished again, without asking, while it can
+  //  (civ-clone/web-renderer#1815): `check` acts on it. Their standing order for the city, so it holds only while the
+  //  city is theirs, however it changes hands (captured, given up in a civil war, traded), and Auto and the lock don't
+  //  mix: setting one clears the other.
+  private _lockedFor: Player | null = null;
   private _progress: BuildProgress = new BuildProgress();
   // What the city builds after the current item, in order (civ-clone/web-renderer#774), and what the last move to the
   //  next of them dropped, as it could no longer be built.
@@ -344,13 +347,14 @@ export class CityBuild extends DataObject implements ICityBuild {
 
       // A locked city with nothing queued starts the same item again, where it still can (civ-clone/web-renderer#1815):
       //  before the rules too, so they find it building, as a ruleset's own repeat would leave it. One it can't (a
-      //  Wonder, an improvement now built) clears the lock, and the city is left to its player as usual. Through
-      //  `build`, so the cost and the `ProductionChanged` rules are as for any other choice.
-      if (this._building === null && this.locked()) {
-        if (this.getAvailable(item)) {
+      //  Wonder, an improvement now built), or a city that has changed hands since, clears the lock, and the city is
+      //  left to its player as usual. Through `build` while settling, so the cost is the item's and the
+      //  `ProductionChanged` rules aren't asked, as for the queue's next item.
+      if (this._building === null && this._lockedFor) {
+        if (this.locked() && this.getAvailable(item)) {
           this.build(item);
         } else {
-          this._locked = false;
+          this._lockedFor = null;
         }
       }
 
@@ -473,10 +477,14 @@ export class CityBuild extends DataObject implements ICityBuild {
       .map((rule: Hold): string | null => rule.id());
   }
 
-  /** Whether the city's production is locked (`setLocked`). */
+  /** Whether the city's production is locked (`setLocked`), for the player whose city it is. */
   locked(): boolean {
-    // A build restored from a save made before the lock existed has no `_locked` at all.
-    return this._locked === true;
+    // A build restored from a save made before the lock existed has no `_lockedFor` at all.
+    return (
+      this._lockedFor !== null &&
+      this._lockedFor !== undefined &&
+      this._lockedFor === this._city.player()
+    );
   }
 
   progress(): BuildProgress {
@@ -555,17 +563,18 @@ export class CityBuild extends DataObject implements ICityBuild {
     this._auto = auto;
 
     if (auto) {
-      this._locked = false;
+      this._lockedFor = null;
     }
   }
 
   /**
    * Locks the city's production (civ-clone/web-renderer#1815): once it finishes an item it can build again (a unit),
    *  it starts the same again without asking (`check`). Locking takes the city off Auto. The lock is cleared when the
-   *  item can no longer be built, by the time it's finished or before (`unavailable`), and when the city changes hands.
+   *  item can no longer be built, by the time it's finished or before (`unavailable`), and once the city is no longer
+   *  the player's who locked it.
    */
   setLocked(locked: boolean): void {
-    this._locked = locked;
+    this._lockedFor = locked ? this._city.player() : null;
 
     if (locked) {
       this._auto = false;
@@ -718,7 +727,7 @@ export class CityBuild extends DataObject implements ICityBuild {
   protected queueAfterClearing(reason: CityBuildClearedReason): void {
     // A lock is its player's standing order, and holds only while the item can be built (civ-clone/web-renderer#1815).
     if (reason === 'captured' || reason === 'unavailable') {
-      this._locked = false;
+      this._lockedFor = null;
     }
 
     if (reason === 'captured') {

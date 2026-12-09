@@ -4,6 +4,9 @@ import { BuildProgress } from '../Yields';
 import Buildable from '../Buildable';
 import BuildingComplete from '../Rules/BulidingComplete';
 import CityBuild from '../CityBuild';
+import Player from '@civ-clone/core-player/Player';
+import BuildOverflow from '../Rules/BuildOverflow';
+import ProductionChanged from '../Rules/ProductionChanged';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Effect from '@civ-clone/core-rule/Effect';
 import RuleRegistry from '@civ-clone/core-rule/RuleRegistry';
@@ -77,7 +80,7 @@ describe('CityBuild', (): void => {
       expect(cityBuild.locked()).false;
       expect(cityBuild.keys()).include('locked');
 
-      delete (cityBuild as unknown as { _locked?: unknown })._locked;
+      delete (cityBuild as unknown as { _lockedFor?: unknown })._lockedFor;
 
       expect(cityBuild.locked()).false;
 
@@ -106,6 +109,59 @@ describe('CityBuild', (): void => {
       expect(building).eql([Unit, Unit]);
       expect(cityBuild.building()!.item()).equal(Unit);
       expect(cityBuild.locked()).true;
+    });
+
+    it('should start it at its own price, keeping the overflow, without asking the ProductionChanged rules', async (): Promise<void> => {
+      const { cityBuild, ruleRegistry } = await setUp(),
+        changed: unknown[] = [];
+
+      ruleRegistry.register(
+        new BuildOverflow(
+          new Effect(
+            (
+              cityBuild: CityBuild,
+              item: unknown,
+              progress: number,
+              cost: number
+            ): number => progress - cost
+          )
+        ),
+        new ProductionChanged(
+          new Effect((...args: unknown[]): void => {
+            changed.push(args);
+          })
+        )
+      );
+
+      cityBuild.build(Unit);
+      cityBuild.setLocked(true);
+      changed.length = 0;
+
+      cityBuild.add(new BuildProgress(cityBuild.remaining() + 3));
+      cityBuild.check();
+
+      expect(cityBuild.building()!.item()).equal(Unit);
+      expect(cityBuild.cost().value()).equal(10);
+      expect(cityBuild.progress().value()).equal(3);
+      expect(changed).eql([]);
+    });
+
+    it("should hold only while the city is the player's who locked it, however it changes hands", async (): Promise<void> => {
+      const { building, cityBuild } = await setUp(),
+        city = cityBuild.city();
+
+      cityBuild.build(Unit);
+      cityBuild.setLocked(true);
+
+      // As a civil war hands a city over: no `Captured` rules, and nothing cleared.
+      city.transfer(new Player());
+
+      expect(cityBuild.locked()).false;
+
+      complete(cityBuild);
+
+      expect(building).eql([null]);
+      expect(cityBuild.building()).null;
     });
 
     it('should leave an unlocked city building nothing, for its player or the rules to choose', async (): Promise<void> => {
