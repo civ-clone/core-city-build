@@ -66,6 +66,7 @@ export interface ICityBuild extends IDataObject {
   getAvailable(Item: Buildable): BuildItem;
   held(): (string | null)[];
   heldFor(Item: Buildable): (string | null)[];
+  locked(): boolean;
   progress(): BuildProgress;
   queue(): BuildItem[];
   queued(): Buildable[];
@@ -76,6 +77,7 @@ export interface ICityBuild extends IDataObject {
   revalidate(): void;
   setAuto(auto: boolean): void;
   setCleared(reason: CityBuildClearedReason, item?: Buildable | null): void;
+  setLocked(locked: boolean): void;
   unavailable(): IUnavailableBuildItem[];
 }
 
@@ -89,6 +91,7 @@ const cityBuildKeys: (keyof CityBuild)[] = [
   'cleared',
   'cost',
   'held',
+  'locked',
   'progress',
   'queue',
   'queueDropped',
@@ -126,6 +129,9 @@ export class CityBuild extends DataObject implements ICityBuild {
   private _city: City;
   private _cleared: ICityBuildCleared | null = null;
   private _cost: BuildProgress = new BuildProgress(Infinity);
+  // Whether the city builds what it finished again, without asking, while it can (civ-clone/web-renderer#1815): `check`
+  //  acts on it. Its player's standing order for the city, so Auto and the lock don't mix: setting one clears the other.
+  private _locked: boolean = false;
   private _progress: BuildProgress = new BuildProgress();
   // What the city builds after the current item, in order (civ-clone/web-renderer#774), and what the last move to the
   //  next of them dropped, as it could no longer be built.
@@ -336,6 +342,18 @@ export class CityBuild extends DataObject implements ICityBuild {
       //  the next queued item and leaves it be: those apply once the queue is empty.
       this.advanceQueue();
 
+      // A locked city with nothing queued starts the same item again, where it still can (civ-clone/web-renderer#1815):
+      //  before the rules too, so they find it building, as a ruleset's own repeat would leave it. One it can't (a
+      //  Wonder, an improvement now built) clears the lock, and the city is left to its player as usual. Through
+      //  `build`, so the cost and the `ProductionChanged` rules are as for any other choice.
+      if (this._building === null && this.locked()) {
+        if (this.getAvailable(item)) {
+          this.build(item);
+        } else {
+          this._locked = false;
+        }
+      }
+
       this._ruleRegistry.process(BuildingComplete, this, built);
     });
 
@@ -455,6 +473,12 @@ export class CityBuild extends DataObject implements ICityBuild {
       .map((rule: Hold): string | null => rule.id());
   }
 
+  /** Whether the city's production is locked (`setLocked`). */
+  locked(): boolean {
+    // A build restored from a save made before the lock existed has no `_locked` at all.
+    return this._locked === true;
+  }
+
   progress(): BuildProgress {
     return this._progress;
   }
@@ -526,8 +550,26 @@ export class CityBuild extends DataObject implements ICityBuild {
     }
   }
 
+  /** Whether the city is on Auto: setting it clears the lock (civ-clone/web-renderer#1815). */
   setAuto(auto: boolean): void {
     this._auto = auto;
+
+    if (auto) {
+      this._locked = false;
+    }
+  }
+
+  /**
+   * Locks the city's production (civ-clone/web-renderer#1815): once it finishes an item it can build again (a unit),
+   *  it starts the same again without asking (`check`). Locking takes the city off Auto. The lock is cleared when the
+   *  item can no longer be built, by the time it's finished or before (`unavailable`), and when the city changes hands.
+   */
+  setLocked(locked: boolean): void {
+    this._locked = locked;
+
+    if (locked) {
+      this._auto = false;
+    }
   }
 
   /** Records why the city is building nothing, for a reason the build itself doesn't know, such as a new city. */
@@ -674,6 +716,11 @@ export class CityBuild extends DataObject implements ICityBuild {
    *  city on Auto isn't asked, so it goes on to its queue, before Auto chooses for it.
    */
   protected queueAfterClearing(reason: CityBuildClearedReason): void {
+    // A lock is its player's standing order, and holds only while the item can be built (civ-clone/web-renderer#1815).
+    if (reason === 'captured' || reason === 'unavailable') {
+      this._locked = false;
+    }
+
     if (reason === 'captured') {
       this.clearQueue();
       this._queueDropped = [];

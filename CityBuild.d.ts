@@ -47,6 +47,7 @@ export interface ICityBuild extends IDataObject {
   getAvailable(Item: Buildable): BuildItem;
   held(): (string | null)[];
   heldFor(Item: Buildable): (string | null)[];
+  locked(): boolean;
   progress(): BuildProgress;
   queue(): BuildItem[];
   queued(): Buildable[];
@@ -57,6 +58,7 @@ export interface ICityBuild extends IDataObject {
   revalidate(): void;
   setAuto(auto: boolean): void;
   setCleared(reason: CityBuildClearedReason, item?: Buildable | null): void;
+  setLocked(locked: boolean): void;
   unavailable(): IUnavailableBuildItem[];
 }
 /**
@@ -78,6 +80,7 @@ export declare class CityBuild extends DataObject implements ICityBuild {
   private _city;
   private _cleared;
   private _cost;
+  private _locked;
   private _progress;
   private _queue;
   private _queueDropped;
@@ -172,6 +175,8 @@ export declare class CityBuild extends DataObject implements ICityBuild {
    *  not asked: that is `available()`.
    */
   heldFor(Item: Buildable): (string | null)[];
+  /** Whether the city's production is locked (`setLocked`). */
+  locked(): boolean;
   progress(): BuildProgress;
   /** The queued items, priced for the city as it is now, for a client to show their cost and turns. */
   queue(): BuildItem[];
@@ -192,7 +197,14 @@ export declare class CityBuild extends DataObject implements ICityBuild {
   /** Moves the queued item at `from` to `to`, both clamped to the queue. A `from` past the end does nothing. */
   requeue(from: number, to: number): void;
   revalidate(): void;
+  /** Whether the city is on Auto: setting it clears the lock (civ-clone/web-renderer#1815). */
   setAuto(auto: boolean): void;
+  /**
+   * Locks the city's production (civ-clone/web-renderer#1815): once it finishes an item it can build again (a unit),
+   *  it starts the same again without asking (`check`). Locking takes the city off Auto. The lock is cleared when the
+   *  item can no longer be built, by the time it's finished or before (`unavailable`), and when the city changes hands.
+   */
+  setLocked(locked: boolean): void;
   /** Records why the city is building nothing, for a reason the build itself doesn't know, such as a new city. */
   setCleared(reason: CityBuildClearedReason, item?: Buildable | null): void;
   /**
