@@ -1078,7 +1078,7 @@ describe('CityBuild', (): void => {
         expect(cityBuild.queued()).eql([Unit]);
       });
 
-      it('should still load twice over from a save, and move on through the queue', async (): Promise<void> => {
+      it('should still load twice over from a save, and lose the copy as the first is started', async (): Promise<void> => {
         const { cityBuild, ruleRegistry } = await setUp();
 
         once(ruleRegistry);
@@ -1090,7 +1090,8 @@ describe('CityBuild', (): void => {
 
         expect(() => complete(cityBuild)).not.throw();
         expect(cityBuild.building()?.item()).equal(Second);
-        expect(cityBuild.queued()).eql([Second]);
+        expect(cityBuild.queued()).eql([]);
+        expect(cityBuild.queueDropped()).eql([]);
       });
     });
 

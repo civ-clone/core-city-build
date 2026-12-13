@@ -406,13 +406,16 @@ class CityBuild extends DataObject_1.DataObject {
         while (queued.length > 0) {
             const next = queued.shift();
             if (this.getAvailable(next)) {
+                // Before `build`, which takes any other copy of an item that goes in the build line once out of it (civ-clone/web-renderer#949).
                 this._queue = queued;
                 this.build(next);
                 break;
             }
             dropped.push(next);
         }
-        this._queue = queued;
+        if (this._building === null) {
+            this._queue = queued;
+        }
         // After `build`, which forgets the last move's when it is called for its own sake.
         this._queueDropped = dropped;
     }
