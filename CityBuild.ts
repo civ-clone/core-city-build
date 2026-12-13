@@ -24,6 +24,7 @@ import Player from '@civ-clone/core-player/Player';
 import { IConstructor } from '@civ-clone/core-registry/Registry';
 import ProductionChanged from './Rules/ProductionChanged';
 import Yield from '@civ-clone/core-yield/Yield';
+import { buildOnce } from './lib/buildOnce';
 import { buildRulesFor } from './lib/buildRulesFor';
 
 /** An item a city can't build, and the ids of the rules that refused it (`null` for a rule with no id). */
@@ -57,6 +58,7 @@ export interface ICityBuild extends IDataObject {
   build(ItemToBuild: Buildable): void;
   building(): BuildItem | null;
   cancel(reason?: CityBuildClearedReason): void;
+  canEnqueue(Item: Buildable): boolean;
   check(): void;
   choose(ItemToBuild: Buildable): void;
   cleared(): ICityBuildCleared | null;
@@ -248,6 +250,13 @@ export class CityBuild extends DataObject implements ICityBuild {
     this._building = buildItem;
     this._cleared = null;
 
+    // An item that goes in the build line once leaves the queue as it's started, rather than being in both (civ-clone/web-renderer#949).
+    if (buildOnce(ItemToBuild, this._ruleRegistry)) {
+      this._queue = this.queued().filter(
+        (Item: Buildable): boolean => Item !== ItemToBuild
+      );
+    }
+
     this._cost.set(this._building.cost().value());
 
     // A choice made for its own sake, not as part of moving on from the last item: what that move dropped has been
@@ -399,12 +408,34 @@ export class CityBuild extends DataObject implements ICityBuild {
   }
 
   /**
-   * Lines `Item` up to build after the current item: at the end, or at `at`. Only what the city can build now; one it
-   *  can't by the time it's reached is dropped then (`queueDropped`).
+   * Whether `Item` can be lined up now (`enqueue`): the city can build it, and it isn't an item that goes in the build line once
+   *  (`BuildOnce`) and is being built or queued already (civ-clone/web-renderer#949).
+   */
+  canEnqueue(Item: Buildable): boolean {
+    if (!this.getAvailable(Item)) {
+      return false;
+    }
+
+    return (
+      !buildOnce(Item, this._ruleRegistry) ||
+      (this._building?.item() !== Item && !this.queued().includes(Item))
+    );
+  }
+
+  /**
+   * Lines `Item` up to build after the current item: at the end, or at `at`. Only what the city can build now, and an
+   *  item that goes in the build line once (`BuildOnce`) only once (`canEnqueue`); one it can't build by the time it's reached is
+   *  dropped then (`queueDropped`).
    */
   enqueue(Item: Buildable, at: number = this.queued().length): void {
     if (!this.getAvailable(Item)) {
       throw new TypeError(`Cannot queue ${Item.name}, it's not available.`);
+    }
+
+    if (!this.canEnqueue(Item)) {
+      throw new TypeError(
+        `Cannot queue ${Item.name}, it's already being built or queued.`
+      );
     }
 
     const queued = [...this.queued()];
@@ -608,6 +639,7 @@ export class CityBuild extends DataObject implements ICityBuild {
       const next = queued.shift()!;
 
       if (this.getAvailable(next)) {
+        // Before `build`, which takes any other copy of an item that goes in the build line once out of it (civ-clone/web-renderer#949).
         this._queue = queued;
         this.build(next);
 
@@ -617,7 +649,9 @@ export class CityBuild extends DataObject implements ICityBuild {
       dropped.push(next);
     }
 
-    this._queue = queued;
+    if (this._building === null) {
+      this._queue = queued;
+    }
     // After `build`, which forgets the last move's when it is called for its own sake.
     this._queueDropped = dropped;
   }

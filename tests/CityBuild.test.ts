@@ -12,6 +12,7 @@ import Buildable from '../Buildable';
 import BuildingCancelled from '../Rules/BulidingCancelled';
 import BuildCostModifier from '../Rules/BuildCostModifier';
 import BuildingComplete from '../Rules/BulidingComplete';
+import BuildOnce from '../Rules/BuildOnce';
 import BuildingHeld from '../Rules/BuildingHeld';
 import CityBuild from '../CityBuild';
 import Criterion from '@civ-clone/core-rule/Criterion';
@@ -1011,6 +1012,87 @@ describe('CityBuild', (): void => {
       availableBuildItemsRegistry.unregister(Third);
 
       expect(() => cityBuild.enqueue(Third)).throw(TypeError);
+    });
+
+    describe('an item that goes in the build line once (civ-clone/web-renderer#949)', (): void => {
+      const once = (ruleRegistry: RuleRegistry): void =>
+        ruleRegistry.register(
+          new BuildOnce(
+            new Criterion((item: typeof Buildable): boolean => item === Second),
+            new Effect((): boolean => true)
+          )
+        );
+
+      it('should be refused while it is being built or queued, as a unit is not', async (): Promise<void> => {
+        const { cityBuild, ruleRegistry } = await setUp();
+
+        once(ruleRegistry);
+        cityBuild.build(Second);
+
+        expect(cityBuild.canEnqueue(Second)).false;
+        expect(() => cityBuild.enqueue(Second)).throw(TypeError);
+
+        cityBuild.build(Third);
+
+        expect(cityBuild.canEnqueue(Second)).true;
+
+        cityBuild.enqueue(Second);
+
+        expect(cityBuild.canEnqueue(Second)).false;
+        expect(() => cityBuild.enqueue(Second, 0)).throw(TypeError);
+
+        cityBuild.enqueue(Unit);
+        cityBuild.enqueue(Unit);
+
+        expect(cityBuild.canEnqueue(Unit)).true;
+        expect(cityBuild.queued()).eql([Second, Unit, Unit]);
+      });
+
+      it('should be lined up any number of times with no rule', async (): Promise<void> => {
+        const { cityBuild } = await setUp();
+
+        cityBuild.build(Second);
+        cityBuild.enqueue(Second);
+        cityBuild.enqueue(Second);
+
+        expect(cityBuild.canEnqueue(Second)).true;
+        expect(cityBuild.queued()).eql([Second, Second]);
+      });
+
+      it("should leave the queue when it's started from further down", async (): Promise<void> => {
+        const { cityBuild, ruleRegistry } = await setUp();
+
+        once(ruleRegistry);
+        cityBuild.build(Third);
+        cityBuild.enqueue(Unit);
+        cityBuild.enqueue(Second);
+        cityBuild.enqueue(Unit);
+
+        cityBuild.choose(Second);
+
+        expect(cityBuild.building()?.item()).equal(Second);
+        expect(cityBuild.queued()).eql([Unit, Unit]);
+
+        cityBuild.choose(Unit);
+
+        expect(cityBuild.queued()).eql([Unit]);
+      });
+
+      it('should still load twice over from a save, and lose the copy as the first is started', async (): Promise<void> => {
+        const { cityBuild, ruleRegistry } = await setUp();
+
+        once(ruleRegistry);
+        cityBuild.build(Unit);
+        (cityBuild as unknown as { _queue: (typeof Buildable)[] })._queue = [
+          Second,
+          Second,
+        ];
+
+        expect(() => complete(cityBuild)).not.throw();
+        expect(cityBuild.building()?.item()).equal(Second);
+        expect(cityBuild.queued()).eql([]);
+        expect(cityBuild.queueDropped()).eql([]);
+      });
     });
 
     it('should give each queued item priced for the city, and be sent with the build', async (): Promise<void> => {
