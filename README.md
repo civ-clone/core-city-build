@@ -2,7 +2,7 @@
 
 The repo contains the `CityBuild` and associated objects that deal with building items in `City`s.
 
-__Note__: this should be set up using `yarn` as `npm` can't figure out a usable set of modules.
+**Note**: this should be set up using `yarn` as `npm` can't figure out a usable set of modules.
 
 ## Held builds
 
@@ -28,6 +28,9 @@ change of item keeps the progress.
   `progress - cost` to carry the excess over.
 - `BuildCategory` rules (`Rules/BuildCategory.ts`) put an item in a category of the ruleset's own ('unit', 'wonder'…);
   `lib/buildCategory` gives it, or `null`.
+- `BuildOnce` rules (`Rules/BuildOnce.ts`) say an item goes in the build line only once (an improvement, a Wonder): while
+  it is being built or queued, `canEnqueue` refuses it and `enqueue` throws, and starting it takes it out of the queue.
+  `lib/buildOnce` gives the answer; with no rule, an item can be lined up any number of times (civ-clone/web-renderer#949).
 - `ProductionChanged` rules (`Rules/ProductionChanged.ts`) say what progress a change of item keeps. They are asked
   from what the build had before its first change of the turn, so changing back gives the progress back. That is kept
   on the build only while it differs from the progress, and forgotten when production goes in (`add`) or the build is

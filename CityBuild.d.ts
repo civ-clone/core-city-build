@@ -37,6 +37,7 @@ export interface ICityBuild extends IDataObject {
   build(ItemToBuild: Buildable): void;
   building(): BuildItem | null;
   cancel(reason?: CityBuildClearedReason): void;
+  canEnqueue(Item: Buildable): boolean;
   check(): void;
   choose(ItemToBuild: Buildable): void;
   cleared(): ICityBuildCleared | null;
@@ -139,8 +140,14 @@ export declare class CityBuild extends DataObject implements ICityBuild {
   /** Removes the queued item at `index`. A negative one is the first; one past the end does nothing. */
   dequeue(index: number): void;
   /**
-   * Lines `Item` up to build after the current item: at the end, or at `at`. Only what the city can build now; one it
-   *  can't by the time it's reached is dropped then (`queueDropped`).
+   * Whether `Item` can be lined up now (`enqueue`): the city can build it, and it isn't an item that goes in the build line once
+   *  (`BuildOnce`) and is being built or queued already (civ-clone/web-renderer#949).
+   */
+  canEnqueue(Item: Buildable): boolean;
+  /**
+   * Lines `Item` up to build after the current item: at the end, or at `at`. Only what the city can build now, and an
+   *  item that goes in the build line once (`BuildOnce`) only once (`canEnqueue`); one it can't build by the time it's reached is
+   *  dropped then (`queueDropped`).
    */
   enqueue(Item: Buildable, at?: number): void;
   /**

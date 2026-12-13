@@ -13,6 +13,7 @@ const BulidingComplete_1 = require("./Rules/BulidingComplete");
 const BuildingHeld_1 = require("./Rules/BuildingHeld");
 const Hold_1 = require("./Rules/Hold");
 const ProductionChanged_1 = require("./Rules/ProductionChanged");
+const buildOnce_1 = require("./lib/buildOnce");
 const buildRulesFor_1 = require("./lib/buildRulesFor");
 // What a build sends a client: a constructor adds them, and `onHydrated` adds any a save from before one was added
 //  doesn't have.
@@ -114,6 +115,10 @@ class CityBuild extends DataObject_1.DataObject {
         const previous = (_d = (_b = (_a = this._building) === null || _a === void 0 ? void 0 : _a.item()) !== null && _b !== void 0 ? _b : (_c = this._cleared) === null || _c === void 0 ? void 0 : _c.item) !== null && _d !== void 0 ? _d : null;
         this._building = buildItem;
         this._cleared = null;
+        // An item that goes in the build line once leaves the queue as it's started, rather than being in both (civ-clone/web-renderer#949).
+        if ((0, buildOnce_1.buildOnce)(ItemToBuild, this._ruleRegistry)) {
+            this._queue = this.queued().filter((Item) => Item !== ItemToBuild);
+        }
         this._cost.set(this._building.cost().value());
         // A choice made for its own sake, not as part of moving on from the last item: what that move dropped has been
         //  said, and is said no more (civ-clone/web-renderer#875).
@@ -229,12 +234,28 @@ class CityBuild extends DataObject_1.DataObject {
         this._queue = queued;
     }
     /**
-     * Lines `Item` up to build after the current item: at the end, or at `at`. Only what the city can build now; one it
-     *  can't by the time it's reached is dropped then (`queueDropped`).
+     * Whether `Item` can be lined up now (`enqueue`): the city can build it, and it isn't an item that goes in the build line once
+     *  (`BuildOnce`) and is being built or queued already (civ-clone/web-renderer#949).
+     */
+    canEnqueue(Item) {
+        var _a;
+        if (!this.getAvailable(Item)) {
+            return false;
+        }
+        return (!(0, buildOnce_1.buildOnce)(Item, this._ruleRegistry) ||
+            (((_a = this._building) === null || _a === void 0 ? void 0 : _a.item()) !== Item && !this.queued().includes(Item)));
+    }
+    /**
+     * Lines `Item` up to build after the current item: at the end, or at `at`. Only what the city can build now, and an
+     *  item that goes in the build line once (`BuildOnce`) only once (`canEnqueue`); one it can't build by the time it's reached is
+     *  dropped then (`queueDropped`).
      */
     enqueue(Item, at = this.queued().length) {
         if (!this.getAvailable(Item)) {
             throw new TypeError(`Cannot queue ${Item.name}, it's not available.`);
+        }
+        if (!this.canEnqueue(Item)) {
+            throw new TypeError(`Cannot queue ${Item.name}, it's already being built or queued.`);
         }
         const queued = [...this.queued()];
         queued.splice(Math.max(0, Math.min(at, queued.length)), 0, Item);
