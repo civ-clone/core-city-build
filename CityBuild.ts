@@ -25,6 +25,7 @@ import { IConstructor } from '@civ-clone/core-registry/Registry';
 import ProductionChanged from './Rules/ProductionChanged';
 import Yield from '@civ-clone/core-yield/Yield';
 import { buildOnce } from './lib/buildOnce';
+import { orderedBuildItems } from './Rules/BuildItemOrder';
 import { buildRulesFor } from './lib/buildRulesFor';
 
 /** An item a city can't build, and the ids of the rules that refused it (`null` for a rule with no id). */
@@ -179,15 +180,17 @@ export class CityBuild extends DataObject implements ICityBuild {
     //  checking or it is and it meets the condition' or it's this. It'd be nice to be able to just filter the list in a
     //  more straightforward way...
     return (
-      this._availableCityBuildItemsRegistry.filter(
-        (BuildItem: Buildable): boolean =>
-          buildRulesFor(buildRules, BuildItem)
-            .filter((rule: Build): boolean =>
-              rule.validate(this.city(), BuildItem)
-            )
-            .every((rule: Build): boolean =>
-              rule.process(this.city(), BuildItem).validate()
-            )
+      orderedBuildItems(
+        this._availableCityBuildItemsRegistry,
+        this._ruleRegistry
+      ).filter((BuildItem: Buildable): boolean =>
+        buildRulesFor(buildRules, BuildItem)
+          .filter((rule: Build): boolean =>
+            rule.validate(this.city(), BuildItem)
+          )
+          .every((rule: Build): boolean =>
+            rule.process(this.city(), BuildItem).validate()
+          )
       ) as Buildable[]
     ).map(
       (available) => new BuildItem(available, this.city(), this._ruleRegistry)
@@ -204,7 +207,10 @@ export class CityBuild extends DataObject implements ICityBuild {
   unavailable(): IUnavailableBuildItem[] {
     const buildRules = this._ruleRegistry.get(Build);
 
-    return (this._availableCityBuildItemsRegistry.entries() as Buildable[])
+    return orderedBuildItems(
+      this._availableCityBuildItemsRegistry,
+      this._ruleRegistry
+    )
       .map(
         (BuildItem: Buildable): IUnavailableBuildItem => ({
           item: BuildItem,

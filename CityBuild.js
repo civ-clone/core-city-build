@@ -14,6 +14,7 @@ const BuildingHeld_1 = require("./Rules/BuildingHeld");
 const Hold_1 = require("./Rules/Hold");
 const ProductionChanged_1 = require("./Rules/ProductionChanged");
 const buildOnce_1 = require("./lib/buildOnce");
+const BuildItemOrder_1 = require("./Rules/BuildItemOrder");
 const buildRulesFor_1 = require("./lib/buildRulesFor");
 // What a build sends a client: a constructor adds them, and `onHydrated` adds any a save from before one was added
 //  doesn't have.
@@ -73,7 +74,7 @@ class CityBuild extends DataObject_1.DataObject {
         // TODO: this still feels awkward... It's either this, or every rule has to be 'either it isn't this thing we're
         //  checking or it is and it meets the condition' or it's this. It'd be nice to be able to just filter the list in a
         //  more straightforward way...
-        return this._availableCityBuildItemsRegistry.filter((BuildItem) => (0, buildRulesFor_1.buildRulesFor)(buildRules, BuildItem)
+        return (0, BuildItemOrder_1.orderedBuildItems)(this._availableCityBuildItemsRegistry, this._ruleRegistry).filter((BuildItem) => (0, buildRulesFor_1.buildRulesFor)(buildRules, BuildItem)
             .filter((rule) => rule.validate(this.city(), BuildItem))
             .every((rule) => rule.process(this.city(), BuildItem).validate())).map((available) => new BuildItem_1.default(available, this.city(), this._ruleRegistry));
     }
@@ -86,7 +87,7 @@ class CityBuild extends DataObject_1.DataObject {
      */
     unavailable() {
         const buildRules = this._ruleRegistry.get(Build_1.default);
-        return this._availableCityBuildItemsRegistry.entries()
+        return (0, BuildItemOrder_1.orderedBuildItems)(this._availableCityBuildItemsRegistry, this._ruleRegistry)
             .map((BuildItem) => ({
             item: BuildItem,
             refusedBy: (0, buildRulesFor_1.buildRulesFor)(buildRules, BuildItem)
