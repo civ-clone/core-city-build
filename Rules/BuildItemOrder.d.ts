@@ -1,5 +1,5 @@
 import Order from '@civ-clone/core-rule/Order';
-import { RuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
+import { IRuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
 import { AvailableCityBuildItemsRegistry } from '../AvailableCityBuildItemsRegistry';
 import { IBuildable as Buildable } from '../Buildable';
 /**
@@ -14,6 +14,6 @@ export declare const orderedBuildItems: (
     AvailableCityBuildItemsRegistry,
     'entries'
   >,
-  ruleRegistry?: RuleRegistry
+  ruleRegistry?: IRuleRegistry
 ) => Buildable[];
 export default BuildItemOrder;

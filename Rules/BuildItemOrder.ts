@@ -1,6 +1,6 @@
 import Order, { ordered } from '@civ-clone/core-rule/Order';
 import {
-  RuleRegistry,
+  IRuleRegistry,
   instance as ruleRegistryInstance,
 } from '@civ-clone/core-rule/RuleRegistry';
 import {
@@ -22,7 +22,7 @@ export const orderedBuildItems = (
     AvailableCityBuildItemsRegistry,
     'entries'
   > = availableCityBuildItemsRegistryInstance,
-  ruleRegistry: RuleRegistry = ruleRegistryInstance
+  ruleRegistry: IRuleRegistry = ruleRegistryInstance
 ): Buildable[] =>
   ordered(
     availableCityBuildItemsRegistry.entries() as Buildable[],
