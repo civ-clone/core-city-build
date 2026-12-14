@@ -25,7 +25,10 @@ class Bach extends Item {}
 const names = (items: unknown[]): string[] =>
   items.map((item) => (item as { name: string }).name);
 
-const setUp = async (...rules: unknown[]) => {
+const setUp = async (...rules: unknown[]) =>
+  setUpWith([Warriors, Pyramids, Colossus, Bach, Leonardo], ...rules);
+
+const setUpWith = async (registered: (typeof Item)[], ...rules: unknown[]) => {
   const ruleRegistry = new RuleRegistry(),
     items = new AvailableCityBuildItemsRegistry(),
     cityBuild = new CityBuild(await setUpCity(), items, ruleRegistry);
@@ -38,12 +41,12 @@ const setUp = async (...rules: unknown[]) => {
     ...(rules as any[])
   );
 
-  // A plugin's item is registered last.
-  items.register(Warriors, Pyramids, Colossus, Bach, Leonardo);
+  items.register(...registered);
 
   return { cityBuild, items, ruleRegistry };
 };
 
+// By default a plugin's item is registered last.
 describe('BuildItemOrder', (): void => {
   it('should list items as they were registered with no rules', async (): Promise<void> => {
     const { cityBuild, items, ruleRegistry } = await setUp();
@@ -82,6 +85,29 @@ describe('BuildItemOrder', (): void => {
 
   it('should let a plugin put its item among the set’s', async (): Promise<void> => {
     const { items, ruleRegistry } = await setUp(
+      new BuildItemOrder(
+        'plugin:city/build-item-order/leonardo',
+        new After('set:city/build-item-order/wonders'),
+        new Effect(() => [Colossus, Leonardo])
+      ),
+      new BuildItemOrder(
+        'set:city/build-item-order/wonders',
+        new Effect(() => [Pyramids, Colossus, Bach])
+      )
+    );
+
+    expect(names(orderedBuildItems(items, ruleRegistry))).to.deep.equal([
+      'Warriors',
+      'Pyramids',
+      'Colossus',
+      'Leonardo',
+      'Bach',
+    ]);
+  });
+
+  it('should put a plugin’s item in its place, though it was registered first', async (): Promise<void> => {
+    const { items, ruleRegistry } = await setUpWith(
+      [Leonardo, Warriors, Pyramids, Colossus, Bach],
       new BuildItemOrder(
         'plugin:city/build-item-order/leonardo',
         new After('set:city/build-item-order/wonders'),
