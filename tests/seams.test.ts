@@ -337,6 +337,56 @@ describe('CityBuild seams', (): void => {
       expect(cityBuild.progress().value()).equal(1);
     });
 
+    // civ-clone/web-renderer#1068
+    it('says what a change would leave, as the change then does, and changes nothing', async (): Promise<void> => {
+      const { cityBuild } = await setUpPenalty(),
+        items = [Warriors, Settlers, Temple, Pyramids],
+        changes = (Item: typeof Buildable): void => {
+          const keys = Object.keys(cityBuild),
+            building = cityBuild.building(),
+            progress = cityBuild.progress().values();
+
+          items.forEach((item) => cityBuild.progressAfter(item));
+
+          const left = cityBuild.progressAfter(Item);
+
+          expect(Object.keys(cityBuild)).eql(keys);
+          expect(cityBuild.building()).equal(building);
+          expect(cityBuild.progress().values()).eql(progress);
+
+          cityBuild.build(Item);
+
+          expect(cityBuild.progress().value(), Item.name).equal(left);
+        };
+
+      expect(cityBuild.progressAfter(Temple)).equal(8);
+      expect(cityBuild.progressAfter(Warriors)).equal(15);
+
+      // Away, to another, again to the same, and back.
+      [Temple, Pyramids, Pyramids, Settlers, Temple, Warriors].forEach(changes);
+
+      // Once something else has set the progress, from what the build has then.
+      changes(Temple);
+      cityBuild.progress().set(2);
+      expect(cityBuild.progressAfter(Warriors)).equal(1);
+      changes(Warriors);
+
+      // From the item last cleared.
+      cityBuild.cancel();
+      expect(cityBuild.progressAfter(Temple)).equal(1);
+      changes(Temple);
+    });
+
+    it('says a change would leave the progress as it is, with no rule', async (): Promise<void> => {
+      const { cityBuild } = await setUp();
+
+      cityBuild.build(Warriors);
+      cityBuild.add(new BuildProgress(15));
+
+      expect(cityBuild.progressAfter(Temple)).equal(15);
+      expect(cityBuild.progressAfter(Warriors)).equal(15);
+    });
+
     it('keeps the progress for a rule that answers nothing', async (): Promise<void> => {
       const { cityBuild } = await setUp(
         new ProductionChanged(new Effect((): void => undefined))

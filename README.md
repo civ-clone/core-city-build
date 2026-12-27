@@ -39,6 +39,9 @@ change of item keeps the progress.
   anything else sets the progress (a sabotage). A rule that answers nothing
   keeps the progress, except that a change back to the item the turn started with restores what it had then. They are
   not asked when the build moves on to its next queued item by itself.
+- `CityBuild#progressAfter(Item)` gives the progress a change to `Item` would leave now, asking those rules as the change
+  itself would, without making it: for warning a player of what they'd lose, or a computer player weighing a change
+  (civ-clone/web-renderer#1068). It isn't sent.
 
 An item that should never complete, and turn each turn's progress into something else (gold, say), needs no rule of its
 own: give it no cost and a `Hold` rule that always holds it, and a `BuildingHeld` rule, processed at every `check`,

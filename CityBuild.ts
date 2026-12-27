@@ -72,6 +72,7 @@ export interface ICityBuild extends IDataObject {
   heldFor(Item: Buildable): (string | null)[];
   locked(): boolean;
   progress(): BuildProgress;
+  progressAfter(Item: Buildable): number;
   queue(): BuildItem[];
   queued(): Buildable[];
   queueDropped(): Buildable[];
@@ -251,7 +252,7 @@ export class CityBuild extends DataObject implements ICityBuild {
       );
     }
 
-    const previous = this._building?.item() ?? this._cleared?.item ?? null;
+    const previous = this.previousItem();
 
     this._building = buildItem;
     this._cleared = null;
@@ -528,6 +529,24 @@ export class CityBuild extends DataObject implements ICityBuild {
     return this._progress;
   }
 
+  /**
+   * The progress the build would have after changing to `Item` now, as `build` would leave it: for saying what a change
+   *  would lose before it's made (civ-clone/web-renderer#1068). The `ProductionChanged` rules are asked as `build` asks
+   *  them, from where the turn started, so an item the turn started with gives back what a change away from it took.
+   *  Changes nothing, and doesn't check that the city can build `Item`.
+   */
+  progressAfter(Item: Buildable): number {
+    return (
+      this.askProductionChanged(this.previousItem(), Item)?.progress ??
+      this._progress.value()
+    );
+  }
+
+  // What a change of item is a change from: the item being built, or the one last cleared.
+  private previousItem(): Buildable | null {
+    return this._building?.item() ?? this._cleared?.item ?? null;
+  }
+
   /** The queued items, priced for the city as it is now, for a client to show their cost and turns. */
   queue(): BuildItem[] {
     return this.queued().map(
@@ -692,35 +711,17 @@ export class CityBuild extends DataObject implements ICityBuild {
    *  was already building.
    */
   protected productionChanged(previous: Buildable | null, to: Buildable): void {
-    if (
-      this._changedFrom !== undefined &&
-      this._changedFrom.left !== this._progress.value()
-    ) {
+    if (this.changedFrom() === null) {
       this.forgetChange();
     }
 
-    if (previous === to && this._changedFrom === undefined) {
+    const change = this.askProductionChanged(previous, to);
+
+    if (change === null) {
       return;
     }
 
-    if (this._ruleRegistry.get(ProductionChanged).length === 0) {
-      return;
-    }
-
-    const from: ICityBuildChangedFrom = this._changedFrom ?? {
-        item: previous,
-        progress: this._progress.value(),
-        left: this._progress.value(),
-      },
-      [answer] = this._ruleRegistry.process(
-        ProductionChanged,
-        this,
-        from.item,
-        to,
-        from.progress
-      ),
-      progress =
-        answer ?? (to === from.item ? from.progress : this._progress.value());
+    const { from, progress } = change;
 
     if (progress !== this._progress.value()) {
       this._progress.set(progress);
@@ -733,6 +734,49 @@ export class CityBuild extends DataObject implements ICityBuild {
     }
 
     this._changedFrom = { ...from, left: progress };
+  }
+
+  // What the build had before its first change this turn, or `null` for none, or once anything else has set the progress.
+  private changedFrom(): ICityBuildChangedFrom | null {
+    return this._changedFrom !== undefined &&
+      this._changedFrom.left === this._progress.value()
+      ? this._changedFrom
+      : null;
+  }
+
+  // What the `ProductionChanged` rules answer to a change from `previous` to `to`: where it's asked from, and the
+  //  progress it leaves. `null` when they aren't asked (see `productionChanged`). Changes nothing.
+  private askProductionChanged(
+    previous: Buildable | null,
+    to: Buildable
+  ): { from: ICityBuildChangedFrom; progress: number } | null {
+    const changedFrom = this.changedFrom();
+
+    if (
+      (previous === to && changedFrom === null) ||
+      this._ruleRegistry.get(ProductionChanged).length === 0
+    ) {
+      return null;
+    }
+
+    const current = this._progress.value(),
+      from: ICityBuildChangedFrom = changedFrom ?? {
+        item: previous,
+        progress: current,
+        left: current,
+      },
+      [answer] = this._ruleRegistry.process(
+        ProductionChanged,
+        this,
+        from.item,
+        to,
+        from.progress
+      );
+
+    return {
+      from,
+      progress: answer ?? (to === from.item ? from.progress : current),
+    };
   }
 
   // The turn's changes are settled: the next change is asked from the build as it is then.
