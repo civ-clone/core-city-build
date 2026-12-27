@@ -50,6 +50,7 @@ export interface ICityBuild extends IDataObject {
   heldFor(Item: Buildable): (string | null)[];
   locked(): boolean;
   progress(): BuildProgress;
+  progressAfter(Item: Buildable): number;
   queue(): BuildItem[];
   queued(): Buildable[];
   queueDropped(): Buildable[];
@@ -185,6 +186,14 @@ export declare class CityBuild extends DataObject implements ICityBuild {
   /** Whether the city's production is locked (`setLocked`), for the player whose city it is. */
   locked(): boolean;
   progress(): BuildProgress;
+  /**
+   * The progress the build would have after changing to `Item` now, as `build` would leave it: for saying what a change
+   *  would lose before it's made (civ-clone/web-renderer#1068). The `ProductionChanged` rules are asked as `build` asks
+   *  them, from where the turn started, so an item the turn started with gives back what a change away from it took.
+   *  Changes nothing, and doesn't check that the city can build `Item`.
+   */
+  progressAfter(Item: Buildable): number;
+  private previousItem;
   /** The queued items, priced for the city as it is now, for a client to show their cost and turns. */
   queue(): BuildItem[];
   /** What the city builds after the current item, in order (civ-clone/web-renderer#774). */
@@ -235,6 +244,8 @@ export declare class CityBuild extends DataObject implements ICityBuild {
    *  was already building.
    */
   protected productionChanged(previous: Buildable | null, to: Buildable): void;
+  private changedFrom;
+  private askProductionChanged;
   private forgetChange;
   private settle;
   /**

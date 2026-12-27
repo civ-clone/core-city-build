@@ -16,6 +16,10 @@ import Rule from '@civ-clone/core-rule/Rule';
  * once anything other than these rules has set the progress (a sabotage): the next change is asked from the build as
  * it is then.
  *
+ * It's also asked what a change would leave, with none made (`CityBuild#progressAfter`), so a rule answers and changes
+ * nothing itself. It answers from its arguments, not from the build's `building()` or `cost()`, which are still the old
+ * item's when `progressAfter` asks.
+ *
  * Not asked for what a build moves on to by itself: the next queued item once one is completed or can no longer be
  * built.
  */
